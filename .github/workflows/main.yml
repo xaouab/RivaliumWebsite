@@ -23,6 +23,10 @@ jobs:
             [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"
             export PM2_HOME="$HOME/.pm2"
             export PATH="$PM2_HOME/bin:$PATH"
+            # Bun version must match packageManager in package.json
+            export BUN_INSTALL="$HOME/.bun"
+            export PATH="$BUN_INSTALL/bin:$PATH"
+            [ "$(bun --version 2>/dev/null)" = "1.4.4" ] || curl -fsSL https://bun.com/install | bash -s "bun-v1.4.4"
             
             nvm use lts/iron
 
@@ -38,18 +42,18 @@ jobs:
             git pull origin main
             git status
             
-            pnpm install
+            bun install --frozen-lockfile
 
             # Verify PM2 installation
             if ! command -v pm2 &> /dev/null
             then
               echo "PM2 not found, installing..."
-              pnpm install -g pm2
+              bun add -g pm2
             else
               echo "PM2 is already installed"
             fi
             
-            npm run build
-            pm2 start --name Website npm -- run start
+            bun run build
+            pm2 start --name Website --interpreter none bun -- run start
 
             

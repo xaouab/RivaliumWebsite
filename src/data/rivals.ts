@@ -1,6 +1,6 @@
 import data from "./rivals.json";
 
-// rivals.json is generated from the game client's lobby data (`pnpm sync:rivals`); don't edit it by hand.
+// rivals.json is generated from the game client's lobby data (`bun run sync:rivals`); don't edit it by hand.
 
 export type AbilitySlot = "basic" | "alternate" | "signature_i" | "signature_ii" | "ultimate";
 

@@ -1,5 +1,5 @@
 // Regenerates src/data/rivals.json from the game client's rival data, so the wiki
-// stays in step with the lobby. Run from website/: `pnpm sync:rivals [path-to-rivals.yaml]`.
+// stays in step with the lobby. Run from website/: `bun run sync:rivals [path-to-rivals.yaml]`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { parse } from "yaml";
 
