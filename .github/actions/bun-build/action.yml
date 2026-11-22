@@ -1,0 +1,26 @@
+name: Install and verify Bun service
+description: Rivalium CI and deployment steps
+inputs:
+  service:
+    required: true
+    description: Rivalium service name
+  bundle:
+    required: false
+    default: 'false'
+    description: Create a deployment tarball
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2.2.0
+      with:
+        bun-version: '1.3.10'
+    - uses: actions/cache@v6.1.0
+      with:
+        path: ~/.bun/install/cache
+        key: bun-1.3.10-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+        restore-keys: bun-1.3.10-${{ runner.os }}-${{ runner.arch }}-
+    - shell: bash
+      env:
+        SERVICE: ${{ inputs.service }}
+        BUNDLE: ${{ inputs.bundle }}
+      run: bash "$GITHUB_ACTION_PATH/build.sh"

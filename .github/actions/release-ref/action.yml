@@ -1,0 +1,51 @@
+name: Select release environment
+description: Validate the service tag or a manual staging ref
+inputs:
+  prefix:
+    description: Tag prefix such as v, client-v, or gameserver-v
+    default: v
+  environment:
+    description: Requested environment for a manual run
+    required: false
+outputs:
+  environment:
+    description: Selected environment
+    value: ${{ steps.release.outputs.environment }}
+  version:
+    description: SemVer tag payload or staging SHA slug
+    value: ${{ steps.release.outputs.version }}
+  channel:
+    description: Distribution channel
+    value: ${{ steps.release.outputs.channel }}
+runs:
+  using: composite
+  steps:
+    - id: release
+      shell: bash
+      env:
+        TAG_PREFIX: ${{ inputs.prefix }}
+        REQUESTED: ${{ inputs.environment }}
+      run: |
+        set -euo pipefail
+        target=staging
+        channel=beta
+        release='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+        if [[ $GITHUB_REF_TYPE == tag ]]; then
+          [[ $GITHUB_REF_NAME == "$TAG_PREFIX"* ]]
+          git merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"
+          version=${GITHUB_REF_NAME#"$TAG_PREFIX"}
+          if [[ $version =~ ^$release$ ]]; then
+            target=production
+            channel=stable
+          elif [[ ! $version =~ ^$release-beta\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Expected a stable or beta SemVer tag' >&2
+            exit 64
+          fi
+        elif [[ $GITHUB_EVENT_NAME == workflow_dispatch && $GITHUB_REF_NAME == "$DEFAULT_BRANCH" && $REQUESTED == staging ]]; then
+          version="0.0.0-beta.$GITHUB_RUN_NUMBER"
+        else
+          echo 'Use a protected release tag or dispatch staging from the default branch' >&2
+          exit 64
+        fi
+        [[ -z $REQUESTED || $REQUESTED == "$target" ]] || exit 64
+        printf 'environment=%s\nversion=%s\nchannel=%s\n' "$target" "$version" "$channel" >> "$GITHUB_OUTPUT"

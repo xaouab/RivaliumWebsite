@@ -1,0 +1,28 @@
+name: website CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bun-build
+        with:
+          service: website
+      - name: Notify Discord
+        if: failure() && github.event_name == 'push'
+        continue-on-error: true
+        uses: ./.github/actions/notify
+        with:
+          webhook: ${{ secrets.DISCORD_CI_WEBHOOK }}
+          status: ${{ job.status }}

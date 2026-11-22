@@ -1,0 +1,82 @@
+name: Deploy website
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment. Production requires a stable tag ref.
+        type: choice
+        options: [staging, production]
+        default: staging
+permissions:
+  contents: read
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    outputs:
+      environment: ${{ steps.release.outputs.environment }}
+      version: ${{ steps.release.outputs.version }}
+      channel: ${{ steps.release.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: release
+        uses: ./.github/actions/release-ref
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        with:
+          prefix: v
+          environment: ${{ inputs.environment }}
+  deploy:
+    needs: select
+    runs-on: ${{ (needs.select.outputs.environment == 'production' && (vars.PRODUCTION_DEPLOY_RUNNER || 'ubuntu-24.04')) || vars.STAGING_DEPLOY_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    environment: ${{ needs.select.outputs.environment }}
+    concurrency:
+      group: deploy-website-${{ needs.select.outputs.environment }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bun-build
+        env:
+          PUBLIC_ACCOUNTS_ORIGIN: ${{ vars.PUBLIC_ACCOUNTS_ORIGIN }}
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+        with:
+          service: website
+          bundle: 'true'
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: website-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+      - id: ssh
+        uses: ./.github/actions/ssh
+        with:
+          host: ${{ vars.DEPLOY_HOST }}
+          user: ${{ vars.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          known-hosts: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+      - name: Transfer and activate
+        env:
+          SSH_TARGET: ${{ steps.ssh.outputs.target }}
+          SSH_CONFIG: ${{ steps.ssh.outputs.config }}
+        run: |
+          set -euo pipefail
+          root=/srv/rivalium/website
+          archive="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.tar.gz"
+          rsync -e "ssh -F $SSH_CONFIG" "$RUNNER_TEMP/release.tar.gz" "$SSH_TARGET:$root/incoming/$archive"
+          ssh -F "$SSH_CONFIG" "$SSH_TARGET" \
+            "/usr/local/lib/rivalium/deploy-release.sh website $GITHUB_SHA deploy $archive"
+      - name: Notify Discord
+        if: always()
+        continue-on-error: true
+        uses: ./.github/actions/notify
+        with:
+          webhook: ${{ secrets.DISCORD_CI_WEBHOOK }}
+          status: ${{ job.status }}

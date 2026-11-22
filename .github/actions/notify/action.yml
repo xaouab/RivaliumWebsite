@@ -1,0 +1,23 @@
+name: Notify Discord
+description: Rivalium CI and deployment steps
+inputs:
+  webhook:
+    required: false
+    description: Discord webhook URL
+  status:
+    required: true
+    description: GitHub job result
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        DISCORD_WEBHOOK: ${{ inputs.webhook }}
+        RESULT: ${{ inputs.status }}
+      run: |
+        set -euo pipefail
+        if [[ -z $DISCORD_WEBHOOK ]]; then exit 0; fi
+        message="$RESULT | $GITHUB_REPOSITORY | $GITHUB_WORKFLOW | $GITHUB_REF_NAME | $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        jq -cn --arg content "$message" '{content:$content,allowed_mentions:{parse:[]}}' |
+          curl -fsS --max-time 15 -o /dev/null -H 'Content-Type: application/json' \
+            --data-binary @- "$DISCORD_WEBHOOK"
